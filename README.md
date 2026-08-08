@@ -149,6 +149,26 @@ subject fidelity vs 1024 (fur-color drift on a black-furred subject was fixed by
 alone). As far as I can tell this is the first ref2va run on Apple Silicon. Patch
 available on request.
 
+## Scaling down: 48 / 36 / 32 GB
+
+I only have a 64 GB machine to test on, but nothing in this stack is 64GB-specific —
+staged loading, the conditioning cache and the skip protections work the same on smaller
+machines. The memory math for anyone who wants to try:
+
+| RAM | What should fit |
+|---|---|
+| **48 GB** | This exact setup, as-is: encode peaks ~35 GB with the 8-bit encoder, denoise ~30 GB with the 6-bit DiT. You may need to raise the GPU wired limit (`sudo sysctl iogpu.wired_limit_mb=...`). |
+| **36 GB** | Quantize the encoder to 4-bit — `te_quantize.py --bits 4` does it (~14 GB) — and use the official 4-bit DiT (~17 GB). |
+| **32 GB** | 4-bit encoder + 4-bit DiT + staged loading keeps both phases under ~20 GB. Untested, but the arithmetic works. |
+
+Two things to know going in: a 4-bit encoder gets a bit duller on complex prompts
+(encoder quantization hits prompt adherence before it hits pixels — image quality is the
+DiT quant's department), and the conditioning cache matters *more* on small machines:
+encode once, and every seed reroll skips the encoder stage entirely.
+
+If you get this running on a smaller machine, please open an issue with your numbers —
+I'll link results here.
+
 ## Credits
 
 - [PipeNetwork/minimax-h3-mlx](https://github.com/PipeNetwork/minimax-h3-mlx) — the MLX port all of this builds on
