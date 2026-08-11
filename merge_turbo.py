@@ -60,14 +60,25 @@ def main() -> int:
             return 1
         import re as _re
 
-        def _ckpt_num(path: Path) -> int:
-            m = _re.search(r"ckpt(\d+)", path.name)
-            return int(m.group(1)) if m else 0
+        def _rank(path: Path) -> tuple[int, int]:
+            """(版本, 训练步数) —— 兼容两种命名:
+            v1 线 minimax_h3_turbo_4step_ema_ckpt850  → (1, 850)
+            v4 线 minimax_h3_turbo_v4_step600_ema     → (4, 600)
+            版本优先于步数,否则 ckpt850 会盖过更新的 v4_step600。
+            """
+            name = path.name.lower()
+            mv = _re.search(r"_v(\d+)[_.]", name)
+            version = int(mv.group(1)) if mv else 1
+            ms = _re.search(r"(?:ckpt|step)_?(\d+)", name)
+            step = int(ms.group(1)) if ms else 0
+            return (version, step)
 
-        ema = sorted([p for p in cands if "ema" in p.name.lower()], key=_ckpt_num, reverse=True)
-        non_ema = sorted([p for p in cands if "ema" not in p.name.lower()], key=_ckpt_num, reverse=True)
+        ema = sorted([p for p in cands if "ema" in p.name.lower()], key=_rank, reverse=True)
+        non_ema = sorted([p for p in cands if "ema" not in p.name.lower()], key=_rank, reverse=True)
         lora_path = (ema[0] if args.ema and ema else (non_ema[0] if non_ema else cands[0]))
-        print(f"候选中选择最高训练步数: {[p.name for p in (non_ema or cands)][:3]}")
+        pool = ema if (args.ema and ema) else (non_ema or cands)
+        print("候选(按 版本→步数 排序): "
+              + ", ".join(f"{p.name}{_rank(p)}" for p in pool[:4]))
     print(f"LoRA: {lora_path.name}")
 
     # ---- 解析 LoRA 对 ----
